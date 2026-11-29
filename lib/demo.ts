@@ -1,4 +1,4 @@
-import type { AgentsSnapshot, LayoutSnapshot } from './types';
+import type { AgentsSnapshot, LayoutSnapshot, ServersSnapshot } from './types';
 
 export function createDemoAgents(): AgentsSnapshot {
   const now = Date.now();
@@ -112,6 +112,145 @@ export function createDemoAgents(): AgentsSnapshot {
       },
     ],
     updatedAt: now,
+  };
+}
+
+export function createDemoServers(): ServersSnapshot {
+  return {
+    timestamp: 0,
+    source: 'demo',
+    error: null,
+    servers: [
+      {
+        id: 'omniroute',
+        name: 'OmniRoute',
+        description:
+          'Local AI gateway that routes coding tools and apps across many model providers through one endpoint.',
+        detail: '20128: dashboard and /v1 API · 20131: realtime bridge · 20132: auxiliary service',
+        category: 'ai',
+        known: true,
+        ports: [20128, 20131, 20132],
+        addresses: ['127.0.0.1'],
+        scope: 'local',
+        pids: [1291],
+        process: 'omniroute',
+      },
+      {
+        id: 'openviking',
+        name: 'OpenViking',
+        description: 'Local knowledge and vector service used to index and search context.',
+        detail: '1933: knowledge API',
+        category: 'ai',
+        known: true,
+        ports: [1933],
+        addresses: ['127.0.0.1'],
+        scope: 'local',
+        pids: [1094],
+        process: 'openviking-server',
+      },
+      {
+        id: 'llama',
+        name: 'llama.cpp server',
+        description: 'HTTP server for GGUF models. In this setup it serves local embeddings.',
+        detail: '8080: embedding API (bge-small-en-v1.5)',
+        category: 'ai',
+        known: true,
+        ports: [8080],
+        addresses: ['127.0.0.1'],
+        scope: 'local',
+        pids: [1093],
+        process: 'llama-server',
+      },
+      {
+        id: 'orca',
+        name: 'Orca',
+        description: "Orca desktop app's local APIs for agent sessions and workspace integration.",
+        detail: '6768: local app API · 39349: workspace bridge',
+        category: 'tool',
+        known: true,
+        ports: [6768, 39349],
+        addresses: ['127.0.0.1', '0.0.0.0'],
+        scope: 'network',
+        pids: [24844],
+        process: 'orca-ide',
+      },
+      {
+        id: 'opencode',
+        name: 'OpenCode',
+        description: 'Local API server for the OpenCode coding agent.',
+        detail: '37327: agent API · 49374: CLI bridge',
+        category: 'tool',
+        known: true,
+        ports: [37327, 49374],
+        addresses: ['127.0.0.1'],
+        scope: 'local',
+        pids: [17758, 26772],
+        process: 'opencode',
+      },
+      {
+        id: 'cups',
+        name: 'CUPS printing',
+        description: 'Print spooler exposing printer discovery and job management.',
+        detail: '631: IPP / HTTP printing',
+        category: 'system',
+        known: true,
+        ports: [631],
+        addresses: ['127.0.0.1'],
+        scope: 'local',
+        pids: [],
+        process: 'cupsd',
+      },
+      {
+        id: 'dns',
+        name: 'Local DNS resolver',
+        description: 'DNS resolver stub used by the system to translate hostnames.',
+        detail: '53: DNS',
+        category: 'system',
+        known: true,
+        ports: [53],
+        addresses: ['127.0.0.53', '127.0.0.54'],
+        scope: 'local',
+        pids: [],
+        process: 'systemd-resolved',
+      },
+    ],
+    watched: [
+      {
+        id: 'lmstudio',
+        name: 'LM Studio',
+        purpose: 'Desktop app for running local language models with an OpenAI-compatible API.',
+        ports: [1234],
+        running: false,
+      },
+      {
+        id: 'ollama',
+        name: 'Ollama',
+        purpose: 'Local model server with an OpenAI-compatible API.',
+        ports: [11434],
+        running: false,
+      },
+      {
+        id: 'vllm',
+        name: 'vLLM',
+        purpose: 'High-throughput inference server for large language models.',
+        ports: [8000],
+        running: false,
+      },
+      {
+        id: 'codeserver',
+        name: 'code-server',
+        purpose: 'Browser-based VS Code instance served from this machine.',
+        ports: [8080],
+        running: false,
+      },
+      {
+        id: 'omniroute',
+        name: 'OmniRoute',
+        purpose: 'Local AI gateway for coding tools and model providers.',
+        ports: [20128, 20131, 20132],
+        running: true,
+      },
+    ],
   };
 }
 

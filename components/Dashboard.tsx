@@ -5,11 +5,15 @@ import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
+  Brain,
   Clock,
+  Cog,
   Cpu,
+  Database,
   Download,
   Fan,
   Gauge,
+  Globe,
   HardDrive,
   Info,
   LayoutDashboard,
@@ -19,7 +23,12 @@ import {
   Monitor,
   Network,
   RefreshCw,
+  RotateCcw,
+  Server,
+  Settings2,
   ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
   Square,
   Thermometer,
   Upload,
@@ -33,8 +42,14 @@ import AgentsLayout from './AgentsLayout';
 import RingGauge from './RingGauge';
 import Sparkline from './Sparkline';
 import { formatBytes, formatClock, formatSpeed, formatUptime } from '@/lib/format';
-import { createDemoAgents, createDemoLayout } from '@/lib/demo';
-import type { AgentsSnapshot, LayoutSnapshot, SystemSnapshot } from '@/lib/types';
+import { createDemoAgents, createDemoLayout, createDemoServers } from '@/lib/demo';
+import type {
+  AgentsSnapshot,
+  LayoutSnapshot,
+  ServerCategory,
+  ServersSnapshot,
+  SystemSnapshot,
+} from '@/lib/types';
 
 const EMPTY_SNAPSHOT: SystemSnapshot = {
   timestamp: 0,
@@ -54,15 +69,61 @@ const EMPTY_SNAPSHOT: SystemSnapshot = {
   appVersion: '1.0.0',
 };
 
-const NAV_ITEMS: { id: string; label: string; icon: LucideIcon }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'agents', label: 'Agents & Layout', icon: Workflow },
-  { id: 'hardware', label: 'Hardware', icon: Cpu },
-  { id: 'network', label: 'Network & Downloads', icon: Network },
-  { id: 'storage', label: 'Storage', icon: HardDrive },
-  { id: 'sensors', label: 'Thermal & Fans', icon: Thermometer },
-  { id: 'processes', label: 'Processes', icon: ListChecks },
-];
+const SECTION_DEFINITIONS = [
+  { id: 'hero', label: 'Welcome banner', description: 'Greeting, quick system facts and the Stellaview logo.', icon: Sparkles },
+  { id: 'agents', label: 'Agents & layout', description: 'Orca sessions, worktrees, windows and mapped processes.', icon: Workflow },
+  { id: 'servers', label: 'Running servers', description: 'Listening TCP services and what each one does.', icon: Server },
+  { id: 'overview', label: 'Live overview', description: 'Stat cards, CPU activity chart and utilization gauges.', icon: LayoutDashboard },
+  { id: 'hardware', label: 'Hardware', description: 'Processor, graphics, board, OS and display details.', icon: Cpu },
+  { id: 'network', label: 'Network & downloads', description: 'Network interfaces, addresses and live throughput.', icon: Network },
+  { id: 'storage', label: 'Storage', description: 'Mounted volumes, used space and free space.', icon: HardDrive },
+  { id: 'sensors', label: 'Thermal & fans', description: 'Temperature sensors and fan speed readings.', icon: Thermometer },
+  { id: 'processes', label: 'Processes', description: 'The highest CPU consuming processes right now.', icon: ListChecks },
+] as const;
+
+type SectionId = (typeof SECTION_DEFINITIONS)[number]['id'];
+type SectionVisibility = Record<SectionId, boolean>;
+
+const NAV_ITEMS = SECTION_DEFINITIONS.filter((section) => section.id !== 'hero').map(
+  ({ id, label, icon }) => ({ id, label, icon })
+);
+
+const SERVER_ICONS: Record<ServerCategory, LucideIcon> = {
+  ai: Brain,
+  tool: Workflow,
+  web: Globe,
+  database: Database,
+  system: Cog,
+  generic: Server,
+};
+
+const VISIBILITY_STORAGE_KEY = 'stellaview.dashboard-sections';
+
+const DEFAULT_VISIBILITY: SectionVisibility = SECTION_DEFINITIONS.reduce(
+  (visibility, section) => {
+    visibility[section.id] = true;
+    return visibility;
+  },
+  {} as SectionVisibility
+);
+
+function loadSectionVisibility(): SectionVisibility {
+  const visibility = { ...DEFAULT_VISIBILITY };
+  if (typeof window === 'undefined') return visibility;
+  try {
+    const stored = window.localStorage.getItem(VISIBILITY_STORAGE_KEY);
+    if (!stored) return visibility;
+    const parsed: unknown = JSON.parse(stored);
+    if (!parsed || typeof parsed !== 'object') return visibility;
+    for (const section of SECTION_DEFINITIONS) {
+      const value = (parsed as Record<string, unknown>)[section.id];
+      if (typeof value === 'boolean') visibility[section.id] = value;
+    }
+  } catch {
+    // Keep the defaults if local storage is unavailable or holds invalid data.
+  }
+  return visibility;
+}
 
 function createDemoSnapshot(): SystemSnapshot {
   const wobble = (base: number, spread: number) => base + Math.random() * spread;
@@ -176,11 +237,85 @@ function SectionHeading({ id, title, kicker, onRefresh, refreshing }: {
   );
 }
 
+function SectionToggle({ checked, label, onToggle }: {
+  checked: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="setting-switch"
+      role="switch"
+      aria-checked={checked}
+      aria-label={`${checked ? 'Hide' : 'Show'} ${label}`}
+      onClick={onToggle}
+    >
+      <span className="setting-knob" aria-hidden="true" />
+    </button>
+  );
+}
+
+function SettingsPage({ visibility, onToggle, onReset }: {
+  visibility: SectionVisibility;
+  onToggle: (id: SectionId) => void;
+  onReset: () => void;
+}) {
+  const visibleCount = SECTION_DEFINITIONS.filter((section) => visibility[section.id]).length;
+
+  return (
+    <div className="settings-page">
+      <div className="settings-heading">
+        <div>
+          <div className="eyebrow">Stellaview / Preferences</div>
+          <h2>Dashboard settings</h2>
+          <p>
+            Choose which sections appear on your dashboard. Hidden sections are removed from the page,
+            and you can turn them back on here at any time.
+          </p>
+        </div>
+        <span className="panel-badge">{visibleCount} of {SECTION_DEFINITIONS.length} visible</span>
+      </div>
+
+      <section className="panel settings-panel">
+        <div className="panel-header">
+          <div className="panel-title"><SlidersHorizontal size={15} /> Section visibility</div>
+        </div>
+        <div className="setting-list">
+          {SECTION_DEFINITIONS.map(({ id, label, description, icon: Icon }) => (
+            <div className="setting-row" key={id}>
+              <span className="setting-icon"><Icon size={16} strokeWidth={1.8} /></span>
+              <div className="setting-copy">
+                <div className="setting-title">{label}</div>
+                <div className="setting-description">{description}</div>
+              </div>
+              <SectionToggle
+                checked={visibility[id]}
+                label={label}
+                onToggle={() => onToggle(id)}
+              />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="settings-actions">
+        <button className="refresh-button" onClick={onReset}>
+          <RotateCcw size={13} /> Restore all sections
+        </button>
+        <span className="settings-note">Your choices are saved automatically on this device.</span>
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const [snapshot, setSnapshot] = useState<SystemSnapshot>(EMPTY_SNAPSHOT);
   const [agents, setAgents] = useState<AgentsSnapshot>(() => createDemoAgents());
   const [layout, setLayout] = useState<LayoutSnapshot>(() => createDemoLayout());
   const [activityRefreshing, setActivityRefreshing] = useState(false);
+  const [servers, setServers] = useState<ServersSnapshot>(() => createDemoServers());
+  const [serversRefreshing, setServersRefreshing] = useState(false);
   const [history, setHistory] = useState({ cpu: [0, 0], memory: [0, 0], down: [0, 0], up: [0, 0] });
   const [activeNav, setActiveNav] = useState('overview');
   const [refreshing, setRefreshing] = useState(false);
@@ -189,6 +324,34 @@ export default function Dashboard() {
   const [platform, setPlatform] = useState<'linux' | 'win32' | 'darwin' | 'browser'>('browser');
   const [keepAwake, setKeepAwake] = useState(false);
   const [awakePending, setAwakePending] = useState(false);
+  const [visibility, setVisibility] = useState<SectionVisibility>(DEFAULT_VISIBILITY);
+  const [visibilityLoaded, setVisibilityLoaded] = useState(false);
+
+  const toggleSection = useCallback((id: SectionId) => {
+    setVisibility((previous) => ({ ...previous, [id]: !previous[id] }));
+  }, []);
+
+  const resetSections = useCallback(() => setVisibility({ ...DEFAULT_VISIBILITY }), []);
+
+  useEffect(() => {
+    setVisibility(loadSectionVisibility());
+    setVisibilityLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!visibilityLoaded) return;
+    try {
+      window.localStorage.setItem(VISIBILITY_STORAGE_KEY, JSON.stringify(visibility));
+    } catch {
+      // Visibility still works for this session if storage is blocked.
+    }
+  }, [visibility, visibilityLoaded]);
+
+  useEffect(() => {
+    if (activeNav === 'settings' || visibility[activeNav as SectionId]) return;
+    const firstVisible = NAV_ITEMS.find((item) => visibility[item.id]);
+    setActiveNav(firstVisible?.id ?? 'settings');
+  }, [activeNav, visibility]);
 
   const refresh = useCallback(async () => {
     let next: SystemSnapshot;
@@ -232,6 +395,18 @@ export default function Dashboard() {
     setLayout(createDemoLayout());
   }, []);
 
+  const refreshServers = useCallback(async () => {
+    if (typeof window !== 'undefined' && window.electronAPI) {
+      try {
+        setServers(await window.electronAPI.getServers());
+        return;
+      } catch {
+        // Fall through to sample data if the desktop bridge is not ready.
+      }
+    }
+    setServers(createDemoServers());
+  }, []);
+
   useEffect(() => {
     let mounted = true;
     if (window.electronAPI) {
@@ -257,18 +432,27 @@ export default function Dashboard() {
       await refreshActivity();
       if (mounted) setActivityRefreshing(false);
     };
+    const runServers = async () => {
+      if (!mounted) return;
+      setServersRefreshing(true);
+      await refreshServers();
+      if (mounted) setServersRefreshing(false);
+    };
     void run();
     void runActivity();
+    void runServers();
     const poll = window.setInterval(() => void run(), 2000);
     const activityPoll = window.setInterval(() => void runActivity(), 5000);
+    const serversPoll = window.setInterval(() => void runServers(), 10000);
     const tick = window.setInterval(() => setClock(new Date()), 1000);
     return () => {
       mounted = false;
       window.clearInterval(poll);
       window.clearInterval(activityPoll);
+      window.clearInterval(serversPoll);
       window.clearInterval(tick);
     };
-  }, [refresh, refreshActivity]);
+  }, [refresh, refreshActivity, refreshServers]);
 
   const changeAwake = useCallback(async (enabled: boolean) => {
     if (!window.electronAPI) {
@@ -297,6 +481,7 @@ export default function Dashboard() {
     ? Math.max(...snapshot.disks.map((disk) => disk.percent))
     : 0;
   const topFan = snapshot.fans.length ? snapshot.fans[0] : null;
+  const stoppedWatched = servers.watched.filter((service) => !service.running);
 
   return (
     <div className={`app-shell platform-${platform}`}>
@@ -314,7 +499,7 @@ export default function Dashboard() {
 
         <div className="nav-section-label">Workspace</div>
         <nav>
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+          {NAV_ITEMS.filter((item) => visibility[item.id]).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               className={`nav-item${activeNav === id ? ' active' : ''}`}
@@ -327,6 +512,17 @@ export default function Dashboard() {
               <span>{label}</span>
             </button>
           ))}
+        </nav>
+
+        <div className="nav-section-label">Preferences</div>
+        <nav>
+          <button
+            className={`nav-item${activeNav === 'settings' ? ' active' : ''}`}
+            onClick={() => setActiveNav('settings')}
+          >
+            <Settings2 size={17} strokeWidth={1.8} />
+            <span>Settings</span>
+          </button>
         </nav>
 
         <div className="sidebar-footer">
@@ -387,325 +583,438 @@ export default function Dashboard() {
         </header>
 
         <main className="content">
-          <div className="hero">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="hero-logo" src="/logo.png" alt="" />
-            <div className="hero-copy">
-              <div className="eyebrow">Stellaview / System Intelligence</div>
-              <h1>{greeting}.</h1>
-              <p>Everything your machine is doing right now — performance, hardware, network, and sensors — in one calm, focused view.</p>
-              <div className="hero-meta">
-                <span className="pill"><ShieldCheck size={12} /> <strong>{snapshot.os.prettyName}</strong></span>
-                <span className="pill"><Monitor size={12} /> {snapshot.display.width}×{snapshot.display.height}</span>
-                <span className="pill"><Clock size={12} /> Up {formatUptime(snapshot.os.uptimeSeconds)}</span>
-              </div>
-            </div>
-          </div>
-
-          {isDemo && (
-            <div className="notice">
-              <Info size={15} />
-              Desktop bridge unavailable — displaying sample readings. Launch Stellaview from its desktop shortcut for live system data.
-            </div>
-          )}
-
-          {keepAwake && (
-            <div className="notice awake-notice">
-              <Zap size={15} />
-              <span>Keep-awake is active. Your computer will stay on until the task is finished.</span>
-              <button className="notice-action" onClick={() => void changeAwake(false)} disabled={awakePending}>
-                Mark task finished
-              </button>
-            </div>
-          )}
-
-          <AgentsLayout
-            snapshot={snapshot}
-            agents={agents}
-            layout={layout}
-            isDemo={isDemo}
-            refreshing={activityRefreshing}
-            onRefresh={() => void refreshActivity()}
-          />
-
-          <SectionHeading
-            id="overview"
-            title="Live overview"
-            kicker="Updating every 2 seconds"
-            onRefresh={() => void refresh()}
-            refreshing={refreshing}
-          />
-
-          <div className="stat-grid">
-            <StatCard
-              icon={Cpu}
-              label="Processor"
-              value={snapshot.cpu.usage.toFixed(0)}
-              unit="%"
-              sub={`${snapshot.cpu.cores} threads · ${snapshot.cpu.speedMHz} MHz`}
-              spark={history.cpu}
+          {activeNav === 'settings' ? (
+            <SettingsPage
+              visibility={visibility}
+              onToggle={toggleSection}
+              onReset={resetSections}
             />
-            <StatCard
-              icon={MemoryStick}
-              label="Memory"
-              value={snapshot.memory.percent.toFixed(0)}
-              unit="%"
-              sub={`${formatBytes(snapshot.memory.used)} of ${formatBytes(snapshot.memory.total)}`}
-              spark={history.memory}
-              color="#8b7cf6"
-            />
-            <StatCard
-              icon={Download}
-              label="Download"
-              value={formatSpeed(snapshot.network.downloadBps)}
-              sub={`Total received ${formatBytes(snapshot.network.totalRx)}`}
-              spark={history.down}
-              color="#4ade80"
-            />
-            <StatCard
-              icon={Upload}
-              label="Upload"
-              value={formatSpeed(snapshot.network.uploadBps)}
-              sub={`Total sent ${formatBytes(snapshot.network.totalTx)}`}
-              spark={history.up}
-              color="#8b7cf6"
-            />
-            <StatCard
-              icon={HardDrive}
-              label="Storage"
-              value={highestDisk.toFixed(0)}
-              unit="%"
-              sub={`${snapshot.disks.length} mounted volume${snapshot.disks.length === 1 ? '' : 's'}`}
-            />
-            <StatCard
-              icon={Fan}
-              label="Fan speed"
-              value={topFan ? String(topFan.rpm) : '—'}
-              unit={topFan ? 'RPM' : undefined}
-              sub={topFan ? topFan.name : 'Not exposed by hardware'}
-            />
-          </div>
-
-          <div className="panel-grid">
-            <section className="panel">
-              <div className="panel-header">
-                <div className="panel-title"><Activity size={15} /> CPU activity</div>
-                <span className="panel-badge">{snapshot.cpu.usage.toFixed(1)}% LOAD</span>
-              </div>
-              <div className="chart-wrap">
-                <Sparkline values={history.cpu} color="#81d6ed" height={188} grid />
-              </div>
-              <div className="chart-legend">
-                <span><i className="legend-dot" style={{ background: '#81d6ed' }} /> Live processor usage</span>
-                <span>Load average: {snapshot.cpu.load.join(' / ')}</span>
-              </div>
-            </section>
-
-            <section className="panel">
-              <div className="panel-header">
-                <div className="panel-title"><Gauge size={15} /> Utilization</div>
-                <span className="panel-badge">LIVE</span>
-              </div>
-              <div className="gauge-row">
-                <RingGauge value={snapshot.cpu.usage} label="CPU" detail="processor" />
-                <RingGauge value={snapshot.memory.percent} color="#8b7cf6" label="Memory" detail={formatBytes(snapshot.memory.used)} />
-                <RingGauge value={highestDisk} color="#4ade80" label="Disk" detail={`${snapshot.disks.length} drives`} />
-              </div>
-              <div style={{ marginTop: 18 }}>
-                <div className="disk-row-top">
-                  <span className="disk-name">Swap usage</span>
-                  <span className="disk-detail">
-                    {formatBytes(snapshot.memory.swapUsed)} / {formatBytes(snapshot.memory.swapTotal)}
-                  </span>
-                </div>
-                <div className="bar-track">
-                  <div
-                    className="bar-fill"
-                    style={{
-                      width: `${snapshot.memory.swapTotal ? (snapshot.memory.swapUsed / snapshot.memory.swapTotal) * 100 : 0}%`,
-                    }}
-                  />
+          ) : (
+            <>
+            {visibility.hero && (
+              <div className="hero">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="hero-logo" src="/logo.png" alt="" />
+                <div className="hero-copy">
+                  <div className="eyebrow">Stellaview / System Intelligence</div>
+                  <h1>{greeting}.</h1>
+                  <p>Everything your machine is doing right now — performance, hardware, network, and sensors — in one calm, focused view.</p>
+                  <div className="hero-meta">
+                    <span className="pill"><ShieldCheck size={12} /> <strong>{snapshot.os.prettyName}</strong></span>
+                    <span className="pill"><Monitor size={12} /> {snapshot.display.width}×{snapshot.display.height}</span>
+                    <span className="pill"><Clock size={12} /> Up {formatUptime(snapshot.os.uptimeSeconds)}</span>
+                  </div>
                 </div>
               </div>
-            </section>
-          </div>
 
-          <SectionHeading id="hardware" title="Hardware profile" kicker="Detected from your machine" />
-          <section className="panel">
-            <div className="info-grid">
-              <InfoItem label="Processor" value={snapshot.cpu.model} />
-              <InfoItem label="Graphics" value={snapshot.gpu} />
-              <InfoItem label="Logical threads" value={`${snapshot.cpu.threads} @ ${snapshot.cpu.speedMHz} MHz`} mono />
-              <InfoItem label="System board" value={`${snapshot.board.vendor} · ${snapshot.board.product}`} />
-              <InfoItem label="Operating system" value={snapshot.os.prettyName} />
-              <InfoItem label="Kernel / architecture" value={`${snapshot.os.kernel} · ${snapshot.os.arch}`} mono />
-              <InfoItem label="BIOS version" value={snapshot.board.bios} mono />
-              <InfoItem label="Hostname" value={snapshot.hostname} mono />
-              <InfoItem label="Display" value={`${snapshot.display.width} × ${snapshot.display.height} @ ${snapshot.display.scaleFactor}x`} mono />
-              <InfoItem
-                label="Battery"
-                value={snapshot.battery ? `${snapshot.battery.capacity}% · ${snapshot.battery.status}` : 'No battery detected'}
-                mono
+            )}
+            {isDemo && (
+              <div className="notice">
+                <Info size={15} />
+                Desktop bridge unavailable — displaying sample readings. Launch Stellaview from its desktop shortcut for live system data.
+              </div>
+            )}
+
+            {keepAwake && (
+              <div className="notice awake-notice">
+                <Zap size={15} />
+                <span>Keep-awake is active. Your computer will stay on until the task is finished.</span>
+                <button className="notice-action" onClick={() => void changeAwake(false)} disabled={awakePending}>
+                  Mark task finished
+                </button>
+              </div>
+            )}
+
+            {visibility.agents && (
+              <AgentsLayout
+                snapshot={snapshot}
+                agents={agents}
+                layout={layout}
+                isDemo={isDemo}
+                refreshing={activityRefreshing}
+                onRefresh={() => void refreshActivity()}
               />
-            </div>
-          </section>
 
-          <SectionHeading id="network" title="Network & downloads" kicker="Live throughput and interface totals" />
-          <section className="panel">
-            <div className="panel-header">
-              <div className="panel-title"><Wifi size={15} /> Network interfaces</div>
-              <span className="panel-badge">{snapshot.network.interfaces.length} ACTIVE</span>
-            </div>
-            {snapshot.network.interfaces.length ? (
-              <div>
-                {snapshot.network.interfaces.map((iface) => (
-                  <div className="interface-row" key={iface.name}>
-                    <div>
-                      <div className="interface-name">
-                        <Wifi size={13} /> {iface.name}
-                        <span className="panel-badge" style={{ marginLeft: 4 }}>{iface.state}</span>
-                      </div>
-                      <div className="interface-detail">{iface.ip} · {iface.mac}</div>
-                      <div className="interface-detail">RX {formatBytes(iface.rxBytes)} · TX {formatBytes(iface.txBytes)}</div>
-                    </div>
-                    <div className="interface-speeds">
-                      <div>
-                        <div className="speed-label"><ArrowDownRight size={10} /> Down</div>
-                        <div className="speed-value accent-text">{formatSpeed(iface.downloadBps)}</div>
-                      </div>
-                      <div>
-                        <div className="speed-label"><ArrowUpRight size={10} /> Up</div>
-                        <div className="speed-value">{formatSpeed(iface.uploadBps)}</div>
-                      </div>
+            )}
+            {visibility.servers && (
+              <>
+              <SectionHeading
+                id="servers"
+                title="Running servers"
+                kicker="Listening TCP services detected on this machine"
+                onRefresh={() => void refreshServers()}
+                refreshing={serversRefreshing}
+              />
+              <section className="panel">
+                <div className="panel-header">
+                  <div className="panel-title"><Server size={15} /> Services & ports</div>
+                  <span className="panel-badge">{servers.servers.length} LISTENING</span>
+                </div>
+                {servers.servers.length ? (
+                  <div className="server-list">
+                    {servers.servers.map((server) => {
+                      const Icon = SERVER_ICONS[server.category];
+                      return (
+                        <div className="server-row" key={server.id}>
+                          <span className={`server-icon server-${server.category}`}>
+                            <Icon size={16} strokeWidth={1.8} />
+                          </span>
+                          <div className="server-body">
+                            <div className="server-heading">
+                              <strong>{server.name}</strong>
+                              <span className={`scope-badge ${server.scope}`}>
+                                {server.scope === 'network' ? 'Network' : 'Local'}
+                              </span>
+                            </div>
+                            <div className="server-purpose">{server.description}</div>
+                            {server.detail && <div className="server-detail">{server.detail}</div>}
+                          </div>
+                          <div className="server-ports">
+                            <div className="port-list">
+                              {server.ports.map((port) => (
+                                <span className="port-badge" key={port}>{port}</span>
+                              ))}
+                            </div>
+                            <div className="server-process">
+                              {server.pids.length ? `PID ${server.pids.join(', ')} · ` : ''}{server.process}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <EmptyState icon={Server} text="No listening TCP services were detected on this machine." />
+                )}
+                {!!stoppedWatched.length && (
+                  <div className="watched-servers">
+                    <div className="watched-title">Watched services that are not running</div>
+                    <div className="watched-list">
+                      {stoppedWatched.map((service) => (
+                        <span className="watched-chip" key={service.id} title={service.purpose}>
+                          <span className="watched-dot" />
+                          {service.name}
+                          {!!service.ports.length && <small>:{service.ports[0]}</small>}
+                        </span>
+                      ))}
                     </div>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState icon={Network} text="No network interfaces are reporting data." />
+                )}
+              </section>
+              </>
             )}
-          </section>
+            {visibility.overview && (
+              <>
+              <SectionHeading
+                id="overview"
+                title="Live overview"
+                kicker="Updating every 2 seconds"
+                onRefresh={() => void refresh()}
+                refreshing={refreshing}
+              />
 
-          <SectionHeading id="storage" title="Storage" kicker="Available space on mounted volumes" />
-          <section className="panel">
-            {snapshot.disks.length ? (
-              <div className="disk-list">
-                {snapshot.disks.map((disk) => (
-                  <div key={disk.mount}>
+              <div className="stat-grid">
+                <StatCard
+                  icon={Cpu}
+                  label="Processor"
+                  value={snapshot.cpu.usage.toFixed(0)}
+                  unit="%"
+                  sub={`${snapshot.cpu.cores} threads · ${snapshot.cpu.speedMHz} MHz`}
+                  spark={history.cpu}
+                />
+                <StatCard
+                  icon={MemoryStick}
+                  label="Memory"
+                  value={snapshot.memory.percent.toFixed(0)}
+                  unit="%"
+                  sub={`${formatBytes(snapshot.memory.used)} of ${formatBytes(snapshot.memory.total)}`}
+                  spark={history.memory}
+                  color="#8b7cf6"
+                />
+                <StatCard
+                  icon={Download}
+                  label="Download"
+                  value={formatSpeed(snapshot.network.downloadBps)}
+                  sub={`Total received ${formatBytes(snapshot.network.totalRx)}`}
+                  spark={history.down}
+                  color="#4ade80"
+                />
+                <StatCard
+                  icon={Upload}
+                  label="Upload"
+                  value={formatSpeed(snapshot.network.uploadBps)}
+                  sub={`Total sent ${formatBytes(snapshot.network.totalTx)}`}
+                  spark={history.up}
+                  color="#8b7cf6"
+                />
+                <StatCard
+                  icon={HardDrive}
+                  label="Storage"
+                  value={highestDisk.toFixed(0)}
+                  unit="%"
+                  sub={`${snapshot.disks.length} mounted volume${snapshot.disks.length === 1 ? '' : 's'}`}
+                />
+                <StatCard
+                  icon={Fan}
+                  label="Fan speed"
+                  value={topFan ? String(topFan.rpm) : '—'}
+                  unit={topFan ? 'RPM' : undefined}
+                  sub={topFan ? topFan.name : 'Not exposed by hardware'}
+                />
+              </div>
+
+              <div className="panel-grid">
+                <section className="panel">
+                  <div className="panel-header">
+                    <div className="panel-title"><Activity size={15} /> CPU activity</div>
+                    <span className="panel-badge">{snapshot.cpu.usage.toFixed(1)}% LOAD</span>
+                  </div>
+                  <div className="chart-wrap">
+                    <Sparkline values={history.cpu} color="#81d6ed" height={188} grid />
+                  </div>
+                  <div className="chart-legend">
+                    <span><i className="legend-dot" style={{ background: '#81d6ed' }} /> Live processor usage</span>
+                    <span>Load average: {snapshot.cpu.load.join(' / ')}</span>
+                  </div>
+                </section>
+
+                <section className="panel">
+                  <div className="panel-header">
+                    <div className="panel-title"><Gauge size={15} /> Utilization</div>
+                    <span className="panel-badge">LIVE</span>
+                  </div>
+                  <div className="gauge-row">
+                    <RingGauge value={snapshot.cpu.usage} label="CPU" detail="processor" />
+                    <RingGauge value={snapshot.memory.percent} color="#8b7cf6" label="Memory" detail={formatBytes(snapshot.memory.used)} />
+                    <RingGauge value={highestDisk} color="#4ade80" label="Disk" detail={`${snapshot.disks.length} drives`} />
+                  </div>
+                  <div style={{ marginTop: 18 }}>
                     <div className="disk-row-top">
-                      <div>
-                        <span className="disk-name">{disk.label}</span>
-                        <span className="disk-path">{disk.mount}</span>
-                      </div>
+                      <span className="disk-name">Swap usage</span>
                       <span className="disk-detail">
-                        {formatBytes(disk.used)} used of {formatBytes(disk.total)} · {disk.percent.toFixed(0)}%
+                        {formatBytes(snapshot.memory.swapUsed)} / {formatBytes(snapshot.memory.swapTotal)}
                       </span>
                     </div>
                     <div className="bar-track">
                       <div
-                        className={`bar-fill${disk.percent > 85 ? ' warn' : ''}`}
-                        style={{ width: `${disk.percent}%` }}
+                        className="bar-fill"
+                        style={{
+                          width: `${snapshot.memory.swapTotal ? (snapshot.memory.swapUsed / snapshot.memory.swapTotal) * 100 : 0}%`,
+                        }}
                       />
                     </div>
                   </div>
-                ))}
+                </section>
               </div>
-            ) : (
-              <EmptyState icon={HardDrive} text="No mounted volumes could be read." />
+
+              </>
             )}
-          </section>
-
-          <SectionHeading id="sensors" title="Thermal & fans" kicker="Hardware sensors, when your machine exposes them" />
-          <div className="two-col">
-            <section className="panel">
-              <div className="panel-header">
-                <div className="panel-title"><Thermometer size={15} /> Temperatures</div>
-                <span className="panel-badge">{snapshot.temperatures.length} SENSORS</span>
-              </div>
-              {snapshot.temperatures.length ? (
-                <div className="sensor-list">
-                  {snapshot.temperatures.map((temp) => (
-                    <div className="sensor-row" key={temp.name}>
-                      <div className="sensor-row-top">
-                        <span className="sensor-name">{temp.name}</span>
-                        <span className="sensor-value">{temp.celsius.toFixed(1)} °C</span>
-                      </div>
-                      <div className="bar-track">
-                        <div
-                          className={`bar-fill${temp.celsius > 80 ? ' warn' : ''}`}
-                          style={{ width: `${Math.min(100, Math.max(0, temp.celsius))}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
+            {visibility.hardware && (
+              <>
+              <SectionHeading id="hardware" title="Hardware profile" kicker="Detected from your machine" />
+              <section className="panel">
+                <div className="info-grid">
+                  <InfoItem label="Processor" value={snapshot.cpu.model} />
+                  <InfoItem label="Graphics" value={snapshot.gpu} />
+                  <InfoItem label="Logical threads" value={`${snapshot.cpu.threads} @ ${snapshot.cpu.speedMHz} MHz`} mono />
+                  <InfoItem label="System board" value={`${snapshot.board.vendor} · ${snapshot.board.product}`} />
+                  <InfoItem label="Operating system" value={snapshot.os.prettyName} />
+                  <InfoItem label="Kernel / architecture" value={`${snapshot.os.kernel} · ${snapshot.os.arch}`} mono />
+                  <InfoItem label="BIOS version" value={snapshot.board.bios} mono />
+                  <InfoItem label="Hostname" value={snapshot.hostname} mono />
+                  <InfoItem label="Display" value={`${snapshot.display.width} × ${snapshot.display.height} @ ${snapshot.display.scaleFactor}x`} mono />
+                  <InfoItem
+                    label="Battery"
+                    value={snapshot.battery ? `${snapshot.battery.capacity}% · ${snapshot.battery.status}` : 'No battery detected'}
+                    mono
+                  />
                 </div>
-              ) : (
-                <EmptyState icon={Thermometer} text="No temperature sensors are available on this system." />
-              )}
-            </section>
+              </section>
 
-            <section className="panel">
-              <div className="panel-header">
-                <div className="panel-title"><Fan size={15} /> Fan speeds</div>
-                <span className="panel-badge">{snapshot.fans.length} FANS</span>
-              </div>
-              {snapshot.fans.length ? (
-                <div className="sensor-list">
-                  {snapshot.fans.map((fan) => (
-                    <div className="sensor-row" key={fan.name}>
-                      <div className="sensor-row-top" style={{ marginBottom: 0 }}>
-                        <span className="sensor-name">{fan.name}</span>
-                        <span className="sensor-value">{fan.rpm.toLocaleString()} RPM</span>
-                      </div>
-                    </div>
-                  ))}
+              </>
+            )}
+            {visibility.network && (
+              <>
+              <SectionHeading id="network" title="Network & downloads" kicker="Live throughput and interface totals" />
+              <section className="panel">
+                <div className="panel-header">
+                  <div className="panel-title"><Wifi size={15} /> Network interfaces</div>
+                  <span className="panel-badge">{snapshot.network.interfaces.length} ACTIVE</span>
                 </div>
-              ) : (
-                <EmptyState
-                  icon={Fan}
-                  text="Fan speeds are not exposed by this machine's hardware. Many Mini PCs and laptops do not publish RPM readings."
-                />
-              )}
-            </section>
-          </div>
+                {snapshot.network.interfaces.length ? (
+                  <div>
+                    {snapshot.network.interfaces.map((iface) => (
+                      <div className="interface-row" key={iface.name}>
+                        <div>
+                          <div className="interface-name">
+                            <Wifi size={13} /> {iface.name}
+                            <span className="panel-badge" style={{ marginLeft: 4 }}>{iface.state}</span>
+                          </div>
+                          <div className="interface-detail">{iface.ip} · {iface.mac}</div>
+                          <div className="interface-detail">RX {formatBytes(iface.rxBytes)} · TX {formatBytes(iface.txBytes)}</div>
+                        </div>
+                        <div className="interface-speeds">
+                          <div>
+                            <div className="speed-label"><ArrowDownRight size={10} /> Down</div>
+                            <div className="speed-value accent-text">{formatSpeed(iface.downloadBps)}</div>
+                          </div>
+                          <div>
+                            <div className="speed-label"><ArrowUpRight size={10} /> Up</div>
+                            <div className="speed-value">{formatSpeed(iface.uploadBps)}</div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState icon={Network} text="No network interfaces are reporting data." />
+                )}
+              </section>
 
-          <SectionHeading id="processes" title="Top processes" kicker="Highest CPU consumers right now" />
-          <section className="panel">
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Process</th>
-                    <th className="num">PID</th>
-                    <th className="num">CPU %</th>
-                    <th className="num">Memory %</th>
-                    <th className="num">RSS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snapshot.processes.map((process) => (
-                    <tr key={process.pid}>
-                      <td className="process-name">{process.name}</td>
-                      <td className="num mono">{process.pid}</td>
-                      <td className="num mono">{process.cpu.toFixed(1)}</td>
-                      <td className="num mono">{process.memory.toFixed(1)}</td>
-                      <td className="num mono">{formatBytes(process.rss)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!snapshot.processes.length && <EmptyState icon={ListChecks} text="No process data available." />}
-            </div>
-          </section>
+              </>
+            )}
+            {visibility.storage && (
+              <>
+              <SectionHeading id="storage" title="Storage" kicker="Available space on mounted volumes" />
+              <section className="panel">
+                {snapshot.disks.length ? (
+                  <div className="disk-list">
+                    {snapshot.disks.map((disk) => (
+                      <div key={disk.mount}>
+                        <div className="disk-row-top">
+                          <div>
+                            <span className="disk-name">{disk.label}</span>
+                            <span className="disk-path">{disk.mount}</span>
+                          </div>
+                          <span className="disk-detail">
+                            {formatBytes(disk.used)} used of {formatBytes(disk.total)} · {disk.percent.toFixed(0)}%
+                          </span>
+                        </div>
+                        <div className="bar-track">
+                          <div
+                            className={`bar-fill${disk.percent > 85 ? ' warn' : ''}`}
+                            style={{ width: `${disk.percent}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState icon={HardDrive} text="No mounted volumes could be read." />
+                )}
+              </section>
 
-          <footer className="footer">
-            <div className="footer-brand">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.png" alt="" />
-              Stellaview — your system, at a glance.
-            </div>
-            <span>Local-only telemetry · v{snapshot.appVersion}</span>
-          </footer>
+              </>
+            )}
+            {visibility.sensors && (
+              <>
+              <SectionHeading id="sensors" title="Thermal & fans" kicker="Hardware sensors, when your machine exposes them" />
+              <div className="two-col">
+                <section className="panel">
+                  <div className="panel-header">
+                    <div className="panel-title"><Thermometer size={15} /> Temperatures</div>
+                    <span className="panel-badge">{snapshot.temperatures.length} SENSORS</span>
+                  </div>
+                  {snapshot.temperatures.length ? (
+                    <div className="sensor-list">
+                      {snapshot.temperatures.map((temp) => (
+                        <div className="sensor-row" key={temp.name}>
+                          <div className="sensor-row-top">
+                            <span className="sensor-name">{temp.name}</span>
+                            <span className="sensor-value">{temp.celsius.toFixed(1)} °C</span>
+                          </div>
+                          <div className="bar-track">
+                            <div
+                              className={`bar-fill${temp.celsius > 80 ? ' warn' : ''}`}
+                              style={{ width: `${Math.min(100, Math.max(0, temp.celsius))}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState icon={Thermometer} text="No temperature sensors are available on this system." />
+                  )}
+                </section>
+
+                <section className="panel">
+                  <div className="panel-header">
+                    <div className="panel-title"><Fan size={15} /> Fan speeds</div>
+                    <span className="panel-badge">{snapshot.fans.length} FANS</span>
+                  </div>
+                  {snapshot.fans.length ? (
+                    <div className="sensor-list">
+                      {snapshot.fans.map((fan) => (
+                        <div className="sensor-row" key={fan.name}>
+                          <div className="sensor-row-top" style={{ marginBottom: 0 }}>
+                            <span className="sensor-name">{fan.name}</span>
+                            <span className="sensor-value">{fan.rpm.toLocaleString()} RPM</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      icon={Fan}
+                      text="Fan speeds are not exposed by this machine's hardware. Many Mini PCs and laptops do not publish RPM readings."
+                    />
+                  )}
+                </section>
+              </div>
+
+              </>
+            )}
+            {visibility.processes && (
+              <>
+              <SectionHeading id="processes" title="Top processes" kicker="Highest CPU consumers right now" />
+              <section className="panel">
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Process</th>
+                        <th className="num">PID</th>
+                        <th className="num">CPU %</th>
+                        <th className="num">Memory %</th>
+                        <th className="num">RSS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {snapshot.processes.map((process) => (
+                        <tr key={process.pid}>
+                          <td className="process-name">{process.name}</td>
+                          <td className="num mono">{process.pid}</td>
+                          <td className="num mono">{process.cpu.toFixed(1)}</td>
+                          <td className="num mono">{process.memory.toFixed(1)}</td>
+                          <td className="num mono">{formatBytes(process.rss)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!snapshot.processes.length && <EmptyState icon={ListChecks} text="No process data available." />}
+                </div>
+              </section>
+
+              </>
+            )}
+            {!SECTION_DEFINITIONS.some((section) => section.id !== 'hero' && visibility[section.id]) && (
+              <div className="empty-state hidden-sections-state">
+                <span>All dashboard sections are hidden. Turn one back on in Settings.</span>
+                <button className="refresh-button" onClick={() => setActiveNav('settings')}>Open settings</button>
+              </div>
+            )}
+
+            <footer className="footer">
+              <div className="footer-brand">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/logo.png" alt="" />
+                Stellaview — your system, at a glance.
+              </div>
+              <span>Local-only telemetry · v{snapshot.appVersion}</span>
+            </footer>
+
+            </>
+          )}
         </main>
       </div>
     </div>

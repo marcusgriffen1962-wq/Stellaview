@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSnapshot: () => ipcRenderer.invoke('system:snapshot'),
   getAgents: () => ipcRenderer.invoke('agents:snapshot'),
   getLayout: () => ipcRenderer.invoke('layout:snapshot'),
+  getServers: () => ipcRenderer.invoke('servers:snapshot'),
   getAwakeState: () => ipcRenderer.invoke('power:get'),
   setAwake: (enabled) => ipcRenderer.invoke('power:set', Boolean(enabled)),
   windowControls: {

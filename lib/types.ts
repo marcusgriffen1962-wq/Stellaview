@@ -151,6 +151,38 @@ export interface LayoutSnapshot {
   };
 }
 
+export type ServerCategory = 'ai' | 'tool' | 'web' | 'database' | 'system' | 'generic';
+
+export interface ServerInfo {
+  id: string;
+  name: string;
+  description: string;
+  detail: string;
+  category: ServerCategory;
+  known: boolean;
+  ports: number[];
+  addresses: string[];
+  scope: 'local' | 'network';
+  pids: number[];
+  process: string;
+}
+
+export interface WatchedServerInfo {
+  id: string;
+  name: string;
+  purpose: string;
+  ports: number[];
+  running: boolean;
+}
+
+export interface ServersSnapshot {
+  timestamp: number;
+  servers: ServerInfo[];
+  watched: WatchedServerInfo[];
+  source: string;
+  error: string | null;
+}
+
 export interface SystemSnapshot {
   timestamp: number;
   hostname: string;
@@ -184,6 +216,7 @@ declare global {
       getSnapshot: () => Promise<SystemSnapshot>;
       getAgents: () => Promise<AgentsSnapshot>;
       getLayout: () => Promise<LayoutSnapshot>;
+      getServers: () => Promise<ServersSnapshot>;
       platform: 'linux' | 'win32' | 'darwin';
       getAwakeState: () => Promise<boolean>;
       setAwake: (enabled: boolean) => Promise<boolean>;
