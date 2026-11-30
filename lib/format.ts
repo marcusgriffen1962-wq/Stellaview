@@ -37,3 +37,23 @@ export function formatUptime(seconds: number): string {
 export function formatClock(date: Date): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
+
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return '—';
+  const total = Math.round(seconds);
+  if (total < 60) return `${total}s`;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remainder = total % 60;
+  if (hours) return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+  if (!remainder) return `${minutes}m`;
+  return `${minutes}m ${String(remainder).padStart(2, '0')}s`;
+}
+
+export function formatTaskValue(value: number, unit: string): string {
+  if (unit === 'bytes') return formatBytes(value);
+  const amount = Number.isInteger(value)
+    ? value.toLocaleString()
+    : value.toFixed(value >= 100 ? 0 : 1);
+  return unit ? `${amount} ${unit}` : amount;
+}

@@ -2185,6 +2185,245 @@ td.process-name {
   white-space: nowrap;
 }
 
+.tasks-panel {
+  padding-bottom: 16px;
+}
+
+.task-add {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 110px 110px auto;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.task-add input,
+.task-inline-update input {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  outline: none;
+  background: rgba(6, 10, 28, 0.55);
+  color: var(--text);
+  font-size: 12px;
+  padding: 8px 10px;
+}
+
+.task-add input:focus,
+.task-inline-update input:focus {
+  border-color: var(--line-strong);
+}
+
+.task-add input::placeholder,
+.task-inline-update input::placeholder {
+  color: var(--faint);
+}
+
+.task-list {
+  display: grid;
+  gap: 10px;
+}
+
+.task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-soft);
+}
+
+.task-row.task-running {
+  border-color: var(--line-strong);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.task-row.task-done {
+  opacity: 0.72;
+}
+
+.task-row.task-failed {
+  border-color: rgba(251, 113, 133, 0.35);
+}
+
+.task-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 10px;
+  background: rgba(129, 214, 237, 0.12);
+  color: var(--accent);
+}
+
+.task-icon-download { color: var(--good); background: rgba(74, 222, 128, 0.12); }
+.task-icon-training { color: var(--accent-2); background: rgba(139, 124, 246, 0.14); }
+.task-icon-generic { color: var(--accent); }
+
+.task-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.task-heading strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.task-status {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(129, 214, 237, 0.12);
+  color: var(--accent);
+}
+
+.task-status.done { background: rgba(74, 222, 128, 0.12); color: var(--good); }
+.task-status.failed { background: rgba(251, 113, 133, 0.12); color: var(--danger); }
+.task-status.canceled { background: rgba(141, 155, 198, 0.14); color: var(--muted); }
+
+.task-detail {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 11px 0 7px;
+}
+
+.task-bar .bar-track {
+  flex: 1;
+}
+
+.task-bar > span {
+  min-width: 38px;
+  color: var(--text);
+  font-size: 11px;
+  text-align: right;
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.task-total {
+  color: var(--faint);
+}
+
+.task-eta {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.task-source {
+  color: var(--faint);
+}
+
+.task-inline-update {
+  display: flex;
+  gap: 6px;
+  margin-top: 11px;
+}
+
+.task-inline-update input {
+  width: 120px;
+}
+
+.task-inline-update button {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 7px 10px;
+  background: rgba(99, 133, 197, 0.12);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.task-inline-update button:hover {
+  border-color: var(--line-strong);
+  color: var(--accent);
+}
+
+.task-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.task-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 29px;
+  height: 29px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.task-actions button:hover {
+  border-color: var(--line-strong);
+  color: var(--accent);
+}
+
+.tasks-footnote {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.tasks-footnote code {
+  color: var(--accent);
+  font-family: var(--mono);
+}
+
+.task-error {
+  margin-top: 10px;
+  color: var(--danger);
+  font-size: 11px;
+}
+
+@media (max-width: 1180px) {
+  .task-add {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .task-add button {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 1400px) {
   .stat-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

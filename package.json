@@ -51,6 +51,7 @@
     },
     "files": [
       "electron/**/*",
+      "scripts/**/*",
       "out/**/*",
       "package.json"
     ],

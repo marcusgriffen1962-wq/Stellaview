@@ -7,6 +7,13 @@ const { createSnapshot } = require('./system.cjs');
 const { getAgentsSnapshot } = require('./agents.cjs');
 const { getLayoutSnapshot } = require('./layout.cjs');
 const { createServersSnapshot } = require('./servers.cjs');
+const {
+  getTasksSnapshot,
+  upsertTask,
+  finishTask,
+  deleteTask,
+  clearTasks,
+} = require('./tasks.cjs');
 const { startStaticServer } = require('./server.cjs');
 
 const isDev = process.env.STELLAVIEW_DEV === '1';
@@ -160,6 +167,11 @@ function registerIpcHandlers() {
   ipcMain.handle('agents:snapshot', () => getAgentsSnapshot());
   ipcMain.handle('layout:snapshot', () => getLayoutSnapshot());
   ipcMain.handle('servers:snapshot', () => createServersSnapshot());
+  ipcMain.handle('tasks:snapshot', () => getTasksSnapshot());
+  ipcMain.handle('tasks:upsert', (_event, input) => upsertTask(input));
+  ipcMain.handle('tasks:finish', (_event, id, status, options) => finishTask(id, status, options));
+  ipcMain.handle('tasks:delete', (_event, id) => deleteTask(id));
+  ipcMain.handle('tasks:clear', (_event, status) => clearTasks(status));
   ipcMain.handle('power:get', isAwake);
   ipcMain.handle('power:set', (_event, enabled) => setAwake(Boolean(enabled)));
 

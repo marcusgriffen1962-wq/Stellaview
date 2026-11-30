@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
   Brain,
+  CheckCircle2,
   Clock,
   Cog,
   Cpu,
@@ -18,6 +20,7 @@ import {
   Info,
   LayoutDashboard,
   ListChecks,
+  ListTodo,
   MemoryStick,
   Minus,
   Monitor,
@@ -41,7 +44,14 @@ import {
 import AgentsLayout from './AgentsLayout';
 import RingGauge from './RingGauge';
 import Sparkline from './Sparkline';
-import { formatBytes, formatClock, formatSpeed, formatUptime } from '@/lib/format';
+import {
+  formatBytes,
+  formatClock,
+  formatDuration,
+  formatSpeed,
+  formatTaskValue,
+  formatUptime,
+} from '@/lib/format';
 import { createDemoAgents, createDemoLayout, createDemoServers } from '@/lib/demo';
 import type {
   AgentsSnapshot,
@@ -49,6 +59,10 @@ import type {
   ServerCategory,
   ServersSnapshot,
   SystemSnapshot,
+  TaskInput,
+  TasksSnapshot,
+  TaskStatus,
+  TrackedTask,
 } from '@/lib/types';
 
 const EMPTY_SNAPSHOT: SystemSnapshot = {
@@ -69,8 +83,17 @@ const EMPTY_SNAPSHOT: SystemSnapshot = {
   appVersion: '1.0.0',
 };
 
+const EMPTY_TASKS: TasksSnapshot = {
+  tasks: [],
+  runningCount: 0,
+  updatedAt: 0,
+  source: '',
+  error: null,
+};
+
 const SECTION_DEFINITIONS = [
   { id: 'hero', label: 'Welcome banner', description: 'Greeting, quick system facts and the Stellaview logo.', icon: Sparkles },
+  { id: 'tasks', label: 'Running jobs', description: 'Downloads, training, builds and any tracked task with progress and ETA.', icon: ListTodo },
   { id: 'agents', label: 'Agents & layout', description: 'Orca sessions, worktrees, windows and mapped processes.', icon: Workflow },
   { id: 'servers', label: 'Running servers', description: 'Listening TCP services and what each one does.', icon: Server },
   { id: 'overview', label: 'Live overview', description: 'Stat cards, CPU activity chart and utilization gauges.', icon: LayoutDashboard },
@@ -185,6 +208,60 @@ function createDemoSnapshot(): SystemSnapshot {
   };
 }
 
+function createDemoTasks(): TasksSnapshot {
+  const now = Date.now();
+  const tasks: TrackedTask[] = [
+    {
+      id: 'demo-model-download',
+      label: 'Model weights download',
+      detail: 'unsloth/Qwen3-1.7B · 4-bit GGUF',
+      kind: 'download',
+      status: 'running',
+      current: 2.1 * 1024 ** 3,
+      total: 3.44 * 1024 ** 3,
+      unit: 'bytes',
+      percent: 61,
+      rate: 11.8 * 1024 ** 2,
+      etaSeconds: 115,
+      startedAt: now - 3 * 60 * 1000,
+      updatedAt: now,
+      finishedAt: null,
+      source: 'sample',
+    },
+    {
+      id: 'demo-dataset-build',
+      label: 'Dataset preparation',
+      detail: '4,497 math / science / code examples',
+      kind: 'training',
+      status: 'done',
+      current: 4497,
+      total: 4497,
+      unit: 'examples',
+      percent: 100,
+      rate: null,
+      etaSeconds: 0,
+      startedAt: now - 12 * 60 * 1000,
+      updatedAt: now - 8 * 60 * 1000,
+      finishedAt: now - 8 * 60 * 1000,
+      source: 'sample',
+    },
+  ];
+  return {
+    tasks,
+    runningCount: 1,
+    updatedAt: now,
+    source: 'sample data',
+    error: null,
+  };
+}
+
+const TASK_ICONS: Record<TrackedTask['kind'], LucideIcon> = {
+  download: Download,
+  training: Cpu,
+  build: Cog,
+  generic: ListChecks,
+};
+
 interface StatCardProps {
   icon: LucideIcon;
   label: string;
@@ -234,6 +311,183 @@ function SectionHeading({ id, title, kicker, onRefresh, refreshing }: {
         </button>
       )}
     </div>
+  );
+}
+
+const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  running: 'Running',
+  done: 'Done',
+  failed: 'Failed',
+  canceled: 'Canceled',
+};
+
+function TaskRow({ task, onUpdate, onFinish, onRemove }: {
+  task: TrackedTask;
+  onUpdate: (id: string, current: number) => void;
+  onFinish: (id: string, status: TaskStatus) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [draft, setDraft] = useState(String(Math.round(task.current)));
+  useEffect(() => setDraft(String(Math.round(task.current))), [task.current]);
+
+  const Icon = TASK_ICONS[task.kind] || ListChecks;
+  const elapsed = Math.max(0, (task.updatedAt - task.startedAt) / 1000);
+  const progress = task.percent === null ? 0 : Math.min(100, task.percent);
+
+  return (
+    <div className={`task-row task-${task.status}`}>
+      <span className={`task-icon task-icon-${task.kind}`}><Icon size={16} strokeWidth={1.8} /></span>
+      <div className="task-body">
+        <div className="task-heading">
+          <strong>{task.label}</strong>
+          <span className={`task-status ${task.status}`}>{TASK_STATUS_LABEL[task.status]}</span>
+        </div>
+        {task.detail && <div className="task-detail">{task.detail}</div>}
+        <div className="task-bar">
+          <div className="bar-track">
+            <div
+              className={`bar-fill${task.status === 'failed' ? ' warn' : ''}`}
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+          <span className="mono">{task.percent === null ? '—' : `${task.percent.toFixed(0)}%`}</span>
+        </div>
+        <div className="task-meta">
+          <span>
+            {formatTaskValue(task.current, task.unit)}
+            {task.total !== null && <span className="task-total"> / {formatTaskValue(task.total, task.unit)}</span>}
+          </span>
+          <span>Elapsed {formatDuration(elapsed)}</span>
+          <span className="task-eta">
+            ETA {task.status === 'running' ? formatDuration(task.etaSeconds) : 'finished'}
+          </span>
+          {task.source && <span className="task-source">{task.source}</span>}
+        </div>
+        {task.status === 'running' && (
+          <form
+            className="task-inline-update"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const next = Number(draft);
+              if (Number.isFinite(next) && next >= 0) onUpdate(task.id, next);
+            }}
+          >
+            <input
+              aria-label={`Set progress for ${task.label}`}
+              inputMode="decimal"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+            />
+            <button type="submit">Set progress</button>
+          </form>
+        )}
+      </div>
+      <div className="task-actions">
+        {task.status === 'running' && (
+          <>
+            <button type="button" title="Mark as done" aria-label={`Mark ${task.label} as done`} onClick={() => onFinish(task.id, 'done')}>
+              <CheckCircle2 size={15} />
+            </button>
+            <button type="button" title="Mark as failed" aria-label={`Mark ${task.label} as failed`} onClick={() => onFinish(task.id, 'failed')}>
+              <AlertTriangle size={15} />
+            </button>
+          </>
+        )}
+        <button type="button" title="Remove from dashboard" aria-label={`Remove ${task.label}`} onClick={() => onRemove(task.id)}>
+          <X size={15} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TaskTracker({ snapshot, refreshing, onRefresh, onTrack, onUpdate, onFinish, onRemove }: {
+  snapshot: TasksSnapshot;
+  refreshing: boolean;
+  onRefresh: () => void;
+  onTrack: (input: TaskInput) => void;
+  onUpdate: (id: string, current: number) => void;
+  onFinish: (id: string, status: TaskStatus) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [label, setLabel] = useState('');
+  const [total, setTotal] = useState('');
+  const [unit, setUnit] = useState('steps');
+
+  return (
+    <section className="panel tasks-panel">
+      <div className="panel-header">
+        <div className="panel-title"><ListTodo size={15} /> Monitored jobs</div>
+        <span className="panel-badge">{snapshot.runningCount} RUNNING</span>
+      </div>
+
+      <form
+        className="task-add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!label.trim()) return;
+          onTrack({
+            label: label.trim(),
+            total: total.trim() ? Number(total) : null,
+            unit: unit.trim() || 'steps',
+            kind: 'generic',
+            source: 'dashboard',
+          });
+          setLabel('');
+          setTotal('');
+        }}
+      >
+        <input
+          aria-label="Job name"
+          placeholder="Name a job — download, build, export…"
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+        />
+        <input
+          aria-label="Total amount"
+          inputMode="decimal"
+          placeholder="Total"
+          value={total}
+          onChange={(event) => setTotal(event.target.value)}
+        />
+        <input
+          aria-label="Progress unit"
+          placeholder="Unit"
+          value={unit}
+          onChange={(event) => setUnit(event.target.value)}
+        />
+        <button type="submit" className="refresh-button">+ Track job</button>
+      </form>
+
+      {snapshot.tasks.length ? (
+        <div className="task-list">
+          {snapshot.tasks.map((task) => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              onUpdate={onUpdate}
+              onFinish={onFinish}
+              onRemove={onRemove}
+            />
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          icon={ListTodo}
+          text="No jobs are being tracked. Add one above, or report progress from a script with scripts/track-task.cjs."
+        />
+      )}
+
+      <div className="tasks-footnote">
+        <button className="refresh-button" onClick={onRefresh} disabled={refreshing}>
+          <RefreshCw size={12} /> Refresh
+        </button>
+        <span>
+          From a terminal: <code>node scripts/track-task.cjs progress &lt;id&gt; &lt;current&gt;</code>
+        </span>
+      </div>
+      {snapshot.error && <div className="task-error">{snapshot.error}</div>}
+    </section>
   );
 }
 
@@ -316,6 +570,8 @@ export default function Dashboard() {
   const [activityRefreshing, setActivityRefreshing] = useState(false);
   const [servers, setServers] = useState<ServersSnapshot>(() => createDemoServers());
   const [serversRefreshing, setServersRefreshing] = useState(false);
+  const [tasks, setTasks] = useState<TasksSnapshot>(EMPTY_TASKS);
+  const [tasksRefreshing, setTasksRefreshing] = useState(false);
   const [history, setHistory] = useState({ cpu: [0, 0], memory: [0, 0], down: [0, 0], up: [0, 0] });
   const [activeNav, setActiveNav] = useState('overview');
   const [refreshing, setRefreshing] = useState(false);
@@ -407,6 +663,122 @@ export default function Dashboard() {
     setServers(createDemoServers());
   }, []);
 
+  const refreshTasks = useCallback(async () => {
+    if (typeof window !== 'undefined' && window.electronAPI) {
+      try {
+        setTasks(await window.electronAPI.getTasks());
+        return;
+      } catch {
+        // Fall through to sample data if the desktop bridge is not ready.
+      }
+    }
+    setTasks(createDemoTasks());
+  }, []);
+
+  const trackTask = useCallback(async (input: TaskInput) => {
+    if (typeof window !== 'undefined' && window.electronAPI) {
+      try {
+        await window.electronAPI.trackTask(input);
+        await refreshTasks();
+        return;
+      } catch {
+        // Keep the task usable in the current session if the bridge fails.
+      }
+    }
+    const now = Date.now();
+    const task: TrackedTask = {
+      id: `local-${now}`,
+      label: input.label || 'Untitled task',
+      detail: null,
+      kind: input.kind || 'generic',
+      status: 'running',
+      current: 0,
+      total: input.total ?? null,
+      unit: input.unit || 'steps',
+      percent: input.total ? 0 : null,
+      rate: null,
+      etaSeconds: null,
+      startedAt: now,
+      updatedAt: now,
+      finishedAt: null,
+      source: 'this session',
+    };
+    setTasks((previous) => ({
+      ...previous,
+      tasks: [task, ...previous.tasks],
+      runningCount: previous.runningCount + 1,
+    }));
+  }, [refreshTasks]);
+
+  const updateTask = useCallback(async (id: string, current: number) => {
+    if (typeof window !== 'undefined' && window.electronAPI) {
+      try {
+        await window.electronAPI.trackTask({ id, current });
+        await refreshTasks();
+        return;
+      } catch {
+        // Fall back to local state below.
+      }
+    }
+    setTasks((previous) => ({
+      ...previous,
+      tasks: previous.tasks.map((task) => {
+        if (task.id !== id) return task;
+        const updatedAt = Date.now();
+        const elapsed = Math.max(1, (updatedAt - task.startedAt) / 1000);
+        const rate = current / elapsed;
+        const percent = task.total ? Math.min(100, (current / task.total) * 100) : null;
+        const etaSeconds = percent !== null && percent > 0 && percent < 100
+          ? (elapsed / percent) * (100 - percent)
+          : null;
+        return { ...task, current, updatedAt, rate, percent, etaSeconds };
+      }),
+    }));
+  }, [refreshTasks]);
+
+  const finishTask = useCallback(async (id: string, status: TaskStatus) => {
+    if (typeof window !== 'undefined' && window.electronAPI) {
+      try {
+        await window.electronAPI.finishTask(id, status);
+        await refreshTasks();
+        return;
+      } catch {
+        // Fall back to local state below.
+      }
+    }
+    setTasks((previous) => ({
+      ...previous,
+      tasks: previous.tasks.map((task) => task.id === id
+        ? { ...task, status, finishedAt: Date.now(), etaSeconds: null }
+        : task),
+      runningCount: previous.tasks.some((task) => task.id === id && task.status === 'running')
+        ? Math.max(0, previous.runningCount - 1)
+        : previous.runningCount,
+    }));
+  }, [refreshTasks]);
+
+  const removeTask = useCallback(async (id: string) => {
+    if (typeof window !== 'undefined' && window.electronAPI) {
+      try {
+        await window.electronAPI.deleteTask(id);
+        await refreshTasks();
+        return;
+      } catch {
+        // Fall back to local state below.
+      }
+    }
+    setTasks((previous) => {
+      const removed = previous.tasks.find((task) => task.id === id);
+      return {
+        ...previous,
+        tasks: previous.tasks.filter((task) => task.id !== id),
+        runningCount: removed && removed.status === 'running'
+          ? Math.max(0, previous.runningCount - 1)
+          : previous.runningCount,
+      };
+    });
+  }, [refreshTasks]);
+
   useEffect(() => {
     let mounted = true;
     if (window.electronAPI) {
@@ -438,21 +810,30 @@ export default function Dashboard() {
       await refreshServers();
       if (mounted) setServersRefreshing(false);
     };
+    const runTasks = async () => {
+      if (!mounted) return;
+      setTasksRefreshing(true);
+      await refreshTasks();
+      if (mounted) setTasksRefreshing(false);
+    };
     void run();
     void runActivity();
     void runServers();
+    void runTasks();
     const poll = window.setInterval(() => void run(), 2000);
     const activityPoll = window.setInterval(() => void runActivity(), 5000);
     const serversPoll = window.setInterval(() => void runServers(), 10000);
+    const tasksPoll = window.setInterval(() => void runTasks(), 3000);
     const tick = window.setInterval(() => setClock(new Date()), 1000);
     return () => {
       mounted = false;
       window.clearInterval(poll);
       window.clearInterval(activityPoll);
       window.clearInterval(serversPoll);
+      window.clearInterval(tasksPoll);
       window.clearInterval(tick);
     };
-  }, [refresh, refreshActivity, refreshServers]);
+  }, [refresh, refreshActivity, refreshServers, refreshTasks]);
 
   const changeAwake = useCallback(async (enabled: boolean) => {
     if (!window.electronAPI) {
@@ -623,6 +1004,27 @@ export default function Dashboard() {
                   Mark task finished
                 </button>
               </div>
+            )}
+
+            {visibility.tasks && (
+              <>
+              <SectionHeading
+                id="tasks"
+                title="Running jobs"
+                kicker="Downloads, training, builds — anything with a finish line, with live ETA"
+                onRefresh={() => void refreshTasks()}
+                refreshing={tasksRefreshing}
+              />
+              <TaskTracker
+                snapshot={tasks}
+                refreshing={tasksRefreshing}
+                onRefresh={() => void refreshTasks()}
+                onTrack={(input) => void trackTask(input)}
+                onUpdate={(id, current) => void updateTask(id, current)}
+                onFinish={(id, status) => void finishTask(id, status)}
+                onRemove={(id) => void removeTask(id)}
+              />
+              </>
             )}
 
             {visibility.agents && (

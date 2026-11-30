@@ -15,8 +15,22 @@ Your logo is used as the app icon, the window/taskbar icon, the sidebar brand ma
 - **Processes** — top CPU consumers
 - **Agents & layout** — Orca/OpenCode agent sessions, worktrees, hardware topology, per-core thread map, desktop windows/workspaces, disk I/O and socket owners
 - **Keep-awake switch** — uses the OS power-save blocker to prevent sleep while a task is running, with a “Mark task finished” button to release it
+- **Running jobs** — any finite task with a start and a finish: progress, elapsed time and ETA for downloads, training runs, builds, exports and manual jobs
 
-System telemetry refreshes every two seconds. Agent and layout data refreshes every five seconds. All telemetry is collected locally; Stellaview has no cloud services.
+System telemetry refreshes every two seconds. Agent and layout data refreshes every five seconds. Tracked jobs refresh every three seconds. All telemetry is collected locally; Stellaview has no cloud services.
+
+## Tracking long-running jobs
+
+The **Running jobs** section reads `~/.stellaview/tasks.json`. You can add a job in the dashboard, or report progress from any script with the included helper:
+
+```bash
+node scripts/track-task.cjs start "Download model" --total 3.44e9 --unit bytes --kind download
+node scripts/track-task.cjs progress <id> 1200000000
+node scripts/track-task.cjs finish <id> done
+node scripts/track-task.cjs list
+```
+
+The dashboard calculates the ETA from elapsed time and progress (or from an explicit rate supplied with `--rate`). Finished jobs stay in the list until you remove them, so you get a short history of what completed.
 
 > **Agents & layout note:** Stellaview reads local Orca state with `orca agent list --json` and `orca worktree ps --json`. It uses `/proc`, `ps` and X11/EWMH on Linux for process-to-core and window mapping. When Orca is not running, the dashboard clearly marks agent data as unavailable rather than showing stale sessions as live.
 

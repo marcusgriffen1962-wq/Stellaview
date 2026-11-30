@@ -183,6 +183,48 @@ export interface ServersSnapshot {
   error: string | null;
 }
 
+export type TaskStatus = 'running' | 'done' | 'failed' | 'canceled';
+export type TaskKind = 'download' | 'training' | 'build' | 'generic';
+
+export interface TrackedTask {
+  id: string;
+  label: string;
+  detail: string | null;
+  kind: TaskKind;
+  status: TaskStatus;
+  current: number;
+  total: number | null;
+  unit: string;
+  percent: number | null;
+  rate: number | null;
+  etaSeconds: number | null;
+  startedAt: number;
+  updatedAt: number;
+  finishedAt: number | null;
+  source: string;
+}
+
+export interface TaskInput {
+  id?: string;
+  label?: string;
+  detail?: string | null;
+  kind?: TaskKind;
+  total?: number | null;
+  current?: number;
+  unit?: string;
+  rate?: number | null;
+  etaSeconds?: number | null;
+  source?: string;
+}
+
+export interface TasksSnapshot {
+  tasks: TrackedTask[];
+  runningCount: number;
+  updatedAt: number;
+  source: string;
+  error: string | null;
+}
+
 export interface SystemSnapshot {
   timestamp: number;
   hostname: string;
@@ -217,6 +259,11 @@ declare global {
       getAgents: () => Promise<AgentsSnapshot>;
       getLayout: () => Promise<LayoutSnapshot>;
       getServers: () => Promise<ServersSnapshot>;
+      getTasks: () => Promise<TasksSnapshot>;
+      trackTask: (input: TaskInput) => Promise<TrackedTask>;
+      finishTask: (id: string, status?: TaskStatus, options?: { finishedAt?: number }) => Promise<TrackedTask | null>;
+      deleteTask: (id: string) => Promise<number>;
+      clearTasks: (status?: TaskStatus) => Promise<number>;
       platform: 'linux' | 'win32' | 'darwin';
       getAwakeState: () => Promise<boolean>;
       setAwake: (enabled: boolean) => Promise<boolean>;
