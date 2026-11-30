@@ -594,7 +594,7 @@ export default function Dashboard() {
             {visibility.hero && (
               <div className="hero">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className="hero-logo" src="/logo.png" alt="" />
+                <img className="hero-logo" src="/eye-blink.png" alt="" />
                 <div className="hero-copy">
                   <div className="eyebrow">Stellaview / System Intelligence</div>
                   <h1>{greeting}.</h1>
